@@ -16,19 +16,22 @@ on:
 
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with:
           ref: v1.0.11
 
-      - name: Select an Xcode 16.x (iOS 18.x SDK)
+      - name: Select Xcode 16.4 (iOS 18.5 SDK)
         run: |
           echo "== runner 上的 Xcode =="
           ls /Applications | grep -i '^Xcode' || true
-          XC=$(ls -d /Applications/Xcode_16*.app 2>/dev/null | sort -V | tail -1)
-          if [ -z "$XC" ]; then
+          XC=/Applications/Xcode_16.4.app
+          if [ ! -d "$XC" ]; then
+            XC=$(ls -d /Applications/Xcode_16*.app 2>/dev/null | sort -V | tail -1)
+          fi
+          if [ -z "$XC" ] || [ ! -d "$XC" ]; then
             echo "::error::这个 runner 上没有 Xcode 16.x"
             exit 1
           fi
