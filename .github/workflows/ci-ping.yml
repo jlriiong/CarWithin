@@ -1,0 +1,11 @@
+name: ci-ping
+
+on:
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo hello && uname -a
+      - run: echo "macOS 构建的队列测活"
