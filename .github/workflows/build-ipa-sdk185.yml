@@ -1,0 +1,79 @@
+name: Build CarWithin 1.0.11 (iOS 18.x SDK, unsigned)
+
+# 用 GitHub 免费 macOS runner 编一个旧 SDK 版 1.0.11，
+# 用来验证 iOS 16.4.1 上不出画面是不是 26.2 SDK 引起的。
+#
+# 一次性准备：
+#   1) Settings -> Secrets and variables -> Actions 加三个 Secret：
+#        MFI_P7B  = certificate.p7b 的 base64
+#        MFI_LEAF = leaf.cer 的 base64
+#        MFI_X963 = private.x963 的 base64
+#
+# 运行：Actions -> Build CarWithin 1.0.11 -> Run workflow
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: v1.0.11
+
+      - name: Select an Xcode 16.x (iOS 18.x SDK)
+        run: |
+          echo "== runner 上的 Xcode =="
+          ls /Applications | grep -i '^Xcode' || true
+          XC=$(ls -d /Applications/Xcode_16*.app 2>/dev/null | sort -V | tail -1)
+          if [ -z "$XC" ]; then
+            echo "::error::这个 runner 上没有 Xcode 16.x"
+            exit 1
+          fi
+          echo "选用：$XC"
+          sudo xcode-select -s "$XC"
+          xcodebuild -version
+          xcodebuild -showsdks | grep -i iphoneos
+
+      - name: Stage MFi identity
+        env:
+          MFI_P7B: ${{ secrets.MFI_P7B }}
+          MFI_LEAF: ${{ secrets.MFI_LEAF }}
+          MFI_X963: ${{ secrets.MFI_X963 }}
+        run: |
+          mkdir -p App/BundledIdentity
+          echo "$MFI_P7B"  | base64 --decode > App/BundledIdentity/certificate.p7b
+          echo "$MFI_LEAF" | base64 --decode > App/BundledIdentity/leaf.cer
+          echo "$MFI_X963" | base64 --decode > App/BundledIdentity/private.x963
+          ls -l App/BundledIdentity
+
+      - name: Generate Xcode project
+        run: python3 Tools/generate_project.py
+
+      - name: Build (no code signing)
+        run: |
+          set -o pipefail
+          xcodebuild -project TDSCarKit.xcodeproj -scheme TDSCarKit \
+            -configuration Release -sdk iphoneos CODE_SIGNING_ALLOWED=NO \
+            -derivedDataPath build/source \
+            PRODUCT_BUNDLE_IDENTIFIER=com.hanlinzhou.SameDeviceCarPlayPoC \
+            | tail -n 80
+
+      - name: Package unsigned IPA
+        run: |
+          APP="build/source/Build/Products/Release-iphoneos/TDSCarKit.app"
+          test -d "$APP"
+          echo "DTSDKName = $(/usr/libexec/PlistBuddy -c 'Print :DTSDKName' "$APP/Info.plist")"
+          echo "版本 = $(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist")"
+          mkdir -p out/Payload
+          cp -R "$APP" out/Payload/
+          ( cd out && zip -qry ../CarWithin-1.0.11-sdk18-unsigned.ipa Payload )
+          ls -l CarWithin-1.0.11-sdk18-unsigned.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CarWithin-1.0.11-sdk18-unsigned
+          path: CarWithin-1.0.11-sdk18-unsigned.ipa
+          retention-days: 14
