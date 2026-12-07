@@ -14,6 +14,9 @@ name: Build CarWithin 1.0.11 (iOS 18.x SDK, unsigned)
 on:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: macos-15-intel
@@ -75,6 +78,16 @@ jobs:
           cp -R "$APP" out/Payload/
           ( cd out && zip -qry ../CarWithin-1.0.11-sdk18-unsigned.ipa Payload )
           ls -l CarWithin-1.0.11-sdk18-unsigned.ipa
+
+      - name: Publish release with IPA
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="sdk18-run${GITHUB_RUN_NUMBER}"
+          gh release create "$TAG" CarWithin-1.0.11-sdk18-unsigned.ipa \
+            --title "CarWithin 1.0.11 iOS18 SDK build ${GITHUB_RUN_NUMBER}" \
+            --notes "Xcode 16.4 / iOS 18.5 SDK 重编译，未签名，用于 iOS 16.4.1 验证" \
+            --prerelease
 
       - uses: actions/upload-artifact@v4
         with:
